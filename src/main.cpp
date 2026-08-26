@@ -9,12 +9,9 @@ constexpr int VELOCIDADE_GIRO = 40;
 constexpr float DISTANCIA_OBSTACULO_CM = 20.0f;
 constexpr float ANGULO_GIRO_90 = 85.0f;
 
-// A mascara sempre representa preto fisico: P = preto e B = branco.
-// S1 ocupa o bit 7 e S8 ocupa o bit 0.
-constexpr uint8_t PADRAO_CENTRO = 0b00011000;    // BBBPPBBB
-constexpr uint8_t PADRAO_ESQUERDA = 0b00110000;  // BBPPBBBB
-constexpr uint8_t PADRAO_DIREITA = 0b00001100;   // BBBBPPBB
-constexpr uint8_t PADRAO_EXEMPLO = 0b10011000;   // PBBPPBBB
+// Na mascara da linha, 1 significa preto (P) e 0 significa branco (B).
+// O sensor S1 e o bit mais a esquerda (bit 7); S8 e o bit mais a direita (bit 0).
+// Exemplo: PBBPPBBB corresponde a 0b10011000.
 
 enum EstadoCompeticao : uint8_t
 {
@@ -102,6 +99,7 @@ void atualizarGiro90()
 
 void seguirLinhaBinaria(const LeituraLinha& linha)
 {
+    // "detectada" e falso quando nenhum sensor encontrou a linha preta.
     if (!linha.detectada)
     {
         robo.parar();
@@ -109,25 +107,29 @@ void seguirLinhaBinaria(const LeituraLinha& linha)
         return;
     }
 
-    if (linha.mascara == PADRAO_CENTRO)
+    // BBBPPBBB: os dois sensores centrais veem preto, entao segue reto.
+    if (linha.mascara == 0b00011000)
     {
         robo.frente(VELOCIDADE_BASE);
         return;
     }
 
-    if (linha.mascara == PADRAO_ESQUERDA)
+    // BBPPBBBB: a linha esta deslocada para a esquerda; corrige para a esquerda.
+    if (linha.mascara == 0b00110000)
     {
         robo.mover(35, VELOCIDADE_BASE);
         return;
     }
 
-    if (linha.mascara == PADRAO_DIREITA)
+    // BBBBPPBB: a linha esta deslocada para a direita; corrige para a direita.
+    if (linha.mascara == 0b00001100)
     {
         robo.mover(VELOCIDADE_BASE, 35);
         return;
     }
 
-    if (linha.mascara == PADRAO_EXEMPLO)
+    // PBBPPBBB: exemplo de padrao pedido. Aqui apenas reduzimos a velocidade.
+    if (linha.mascara == 0b10011000)
     {
         Serial.println("Padrao PBBPPBBB reconhecido.");
         robo.frente(40);
@@ -141,6 +143,7 @@ void seguirLinhaBinaria(const LeituraLinha& linha)
         return;
     }
 
+    // Para os demais padroes, basta saber se ha preto no lado esquerdo.
     // Correcao binaria simples: o aluno pode trocar este trecho por PID.
     if (linha.temPretoEsquerda())
     {
@@ -159,6 +162,7 @@ bool obstaculoDetectado()
         return false;
     }
 
+    // A leitura retorna centimetros. Na ausencia de eco, pode retornar NaN.
     const float distancia = robo.distanciaCM();
 
     if (isnan(distancia))
@@ -181,6 +185,7 @@ void lerMarcadorDeCor()
         return;
     }
 
+    // A placa possui dois conectores de cor. Neste exemplo usamos o da esquerda.
     const LeituraCor cor = robo.lerDadosCor(COR_ESQUERDA);
 
     Serial.print("Cor RGB: ");
@@ -192,6 +197,8 @@ void lerMarcadorDeCor()
     Serial.print("  identificada: ");
     Serial.println(nomeCor(cor.cor));
 
+    // A faixa de verde deve ser calibrada para a iluminacao da pista.
+    // O intervalo evita disparar varios giros sobre o mesmo marcador.
     if (cor.cor == COR_VERDE && millis() - ultimoMarcadorMs > 2000)
     {
         ultimoMarcadorMs = millis();
@@ -223,6 +230,7 @@ void setup()
 
 void loop()
 {
+    // Mantem a IMU atualizada mesmo enquanto o codigo aguarda a proxima leitura.
     robo.atualizar();
 
     if (estado == GIRAR_90_DIREITA)
@@ -238,6 +246,7 @@ void loop()
 
     proximaLeituraMs = millis() + 200;
 
+    // A seguranca vem antes do seguidor de linha: se houver obstaculo, freia.
     if (obstaculoDetectado())
     {
         robo.frear();
